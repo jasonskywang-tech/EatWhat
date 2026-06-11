@@ -1,0 +1,983 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0,maximum-scale=1.0,user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <title>今日吃什么</title>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+  <style>
+    /* ═══════════════════════════════════════════════════
+       Design System — Warm Macaron · Low Saturation
+       高级食欲感：低饱和暖调大地色 + 呼吸感留白
+       ═══════════════════════════════════════════════════ */
+    :root {
+      /* ── Macaron low-sat palette: warm, appetizing, accessible ── */
+      --meat-bg:   #FBEBE8;   /* 浅肉桂粉 */
+      --meat-text: #7A4B43;   /* 深肉桂 */
+      --veg-bg:    #EBF3ED;   /* 浅鼠尾草绿 */
+      --veg-text:  #3D5A45;   /* 深森林绿 */
+      --soup-bg:   #FCF7EB;   /* 燕麦奶油黄 */
+      --soup-text: #73562E;   /* 深焦糖 */
+      --accent:    #C4816B;   /* 暖陶土 — 主按钮 */
+      --accent-bg: #F9F2EF;   /* 极浅暖灰粉 */
+      --bg:        #F9F8F6;   /* 奶油米白底 */
+      --card:      #FFFFFF;   /* 纯白卡片 */
+      --text:      #3C3532;   /* 暖深棕 */
+      --text-secondary: #8C817B; /* 暖灰 */
+      --text-light: #C4BBB5;  /* 浅暖灰 */
+      --border:    #EDE8E4;   /* 暖调分隔线 */
+      --shadow:    0 8px 24px rgba(0,0,0,0.02);   /* 极淡悬浮阴影 */
+      --shadow-hover: 0 12px 32px rgba(0,0,0,0.05);
+      --radius: 16px; --radius-sm: 12px; --radius-pill: 24px;
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+    html,body { height:100%; overflow:hidden; }
+    body {
+      font-family: -apple-system,"PingFang SC","Helvetica Neue",system-ui,sans-serif;
+      background: var(--bg); color: var(--text); -webkit-font-smoothing:antialiased;
+    }
+    #app { height:100%; display:flex; flex-direction:column; }
+
+    /* ── Scrollable content area ── */
+    .tab-content {
+      flex:1; overflow-y:auto; overflow-x:hidden; padding:16px 16px 72px;
+      -webkit-overflow-scrolling:touch;
+    }
+    .tab-content::-webkit-scrollbar { width:0; }
+
+    /* ── Bottom tab bar — frosted glass, minimal ── */
+    .tab-bar {
+      position:fixed; bottom:0; left:0; right:0;
+      background:rgba(255,255,255,0.92);
+      backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+      border-top:1px solid var(--border); display:flex;
+      padding:6px 0 calc(6px + var(--safe-bottom)); z-index:100;
+    }
+    .tab-item {
+      flex:1; display:flex; flex-direction:column; align-items:center;
+      justify-content:center; gap:2px; padding:4px 0; font-size:10px;
+      color:var(--text-light); transition:color .2s; cursor:pointer;
+      border:none; background:none;
+    }
+    .tab-item.active { color:var(--accent); }
+    .tab-item .tab-icon { font-size:22px; line-height:1; }
+    .tab-item .tab-label { font-size:10px; font-weight:500; letter-spacing:0.3px; }
+
+    /* ── Card — floating with subtle ambient depth ── */
+    .card {
+      background:var(--card); border-radius:var(--radius);
+      box-shadow:var(--shadow); overflow:hidden;
+      transition:transform .2s ease,box-shadow .25s ease; cursor:pointer;
+    }
+    .card:active { transform:scale(0.975); }
+    .card-hover:hover { box-shadow:var(--shadow-hover); }
+
+    /* ── Tags: macaron bg + deep text for accessibility ── */
+    .tag-meat { background:var(--meat-bg); color:var(--meat-text); }
+    .tag-veg  { background:var(--veg-bg);  color:var(--veg-text); }
+    .tag-soup { background:var(--soup-bg); color:var(--soup-text); }
+    .tag-easy   { background:#EDF2F9; color:#4A658A; }
+    .tag-medium { background:#FDF0ED; color:#A0584C; }
+    .tag-hard   { background:#F4EFF7; color:#7B5E8C; }
+    .cuisine-tag {
+      font-size:10px; padding:2px 8px; border-radius:8px;
+      background:var(--accent-bg); color:var(--accent); font-weight:500;
+      letter-spacing:0.3px;
+    }
+
+    /* ── Primary button — solid warm clay ── */
+    .btn-primary {
+      display:flex; align-items:center; justify-content:center; gap:6px; width:100%;
+      padding:14px 24px; border:none; border-radius:var(--radius-sm);
+      background:var(--accent);
+      color:#fff; font-size:15px; font-weight:600; cursor:pointer;
+      transition:opacity .2s,transform .15s; letter-spacing:0.3px;
+    }
+    .btn-primary:active { opacity:.85; transform:scale(.98); }
+    .btn-primary:disabled { opacity:.35; cursor:default; transform:none; }
+
+    /* ── Outline button — airy pill ── */
+    .btn-outline {
+      display:inline-flex; align-items:center; justify-content:center; gap:4px;
+      padding:6px 14px; border:1.5px solid var(--border); border-radius:20px;
+      background:var(--card); color:var(--text-secondary); font-size:12px;
+      font-weight:500; cursor:pointer; transition:all .2s; letter-spacing:0.3px;
+    }
+    .btn-outline:active { background:#F5F3F0; }
+
+    /* ── Overlay / detail page ── */
+    .overlay {
+      position:fixed; inset:0; background:var(--bg); z-index:200;
+      overflow-y:auto; -webkit-overflow-scrolling:touch; animation:slideUp .3s ease-out;
+    }
+    @keyframes slideUp { from{transform:translateY(100%);opacity:0} to{transform:translateY(0);opacity:1} }
+    .overlay-header {
+      position:sticky; top:0; z-index:10;
+      background:rgba(255,255,255,0.92);
+      backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+      border-bottom:1px solid var(--border); padding:12px 16px;
+      display:flex; align-items:center; gap:12px;
+    }
+    .overlay-title { font-size:16px; font-weight:600; }
+    .overlay-back {
+      width:36px; height:36px; display:flex; align-items:center; justify-content:center;
+      border:none; background:var(--bg); border-radius:50%; font-size:18px; cursor:pointer;
+    }
+
+    /* ── Empty state ── */
+    .empty-state {
+      display:flex; flex-direction:column; align-items:center;
+      justify-content:center; padding:60px 20px; color:var(--text-light);
+    }
+    .empty-state .empty-icon { font-size:56px; margin-bottom:16px; opacity:0.6; }
+    .empty-state .empty-text { font-size:15px; font-weight:500; }
+
+    /* ── Section title ── */
+    .section-title {
+      font-size:14px; font-weight:700; margin-bottom:8px;
+      display:flex; align-items:center; gap:6px; letter-spacing:0.3px;
+    }
+    .divider { height:1px; background:var(--border); margin:16px 0; }
+
+    /* ── Search input — pill, no border, warm grey bg ── */
+    .form-input {
+      width:100%; padding:10px 14px 10px 36px;
+      border:none; border-radius:var(--radius-pill);
+      font-size:13px; font-family:inherit;
+      background:#F3F1EF; color:var(--text);
+      transition:background .2s; outline:none;
+    }
+    .form-input:focus { background:#EDE8E4; }
+    .form-input::placeholder { color:var(--text-light); }
+    .form-label { font-size:13px; font-weight:600; color:var(--text-secondary); margin-bottom:6px; display:block; }
+    select.form-input { appearance:none; background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23C4BBB5' stroke-width='1.5' fill='none'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;}
+
+    /* ── Swap badge — subtle text label, not heavy circle ── */
+    .swap-btn {
+      position:absolute; top:10px; right:10px;
+      padding:4px 10px; border-radius:12px;
+      border:none; background:rgba(255,255,255,0.85);
+      font-size:11px; color:var(--text-secondary); cursor:pointer;
+      box-shadow:0 2px 8px rgba(0,0,0,0.04);
+      opacity:0; transition:opacity .2s; z-index:2;
+      letter-spacing:0.3px; font-weight:500;
+    }
+    .dish-card-wrap:hover .swap-btn, .swap-btn.show { opacity:1; }
+
+    /* ── Toast — warm dark, frosted ── */
+    .toast {
+      position:fixed; top:50%; left:50%; transform:translate(-50%,-50%) scale(.8);
+      background:rgba(60,53,50,.88); color:#fff; padding:12px 24px; border-radius:12px;
+      font-size:13px; font-weight:500; z-index:300; pointer-events:none;
+      opacity:0; transition:all .25s; text-align:center; backdrop-filter:blur(8px);
+      letter-spacing:0.3px;
+    }
+    .toast.show { opacity:1; transform:translate(-50%,-50%) scale(1); }
+
+    /* ── Home card thumbnail — 100px square, soft rounded-left ── */
+    .cat-card {
+      width:100px; height:100px; flex-shrink:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center;
+      border-radius:12px 0 0 12px;
+    }
+    .cat-card .cat-emoji { font-size:38px; line-height:1; }
+
+    /* ── Grid card image (recipes tab) — full-width square ── */
+    .cat-card-grid-img {
+      width:100%; height:100%; object-fit:cover; position:absolute; top:0; left:0;
+    }
+    .cat-card-grid-img-fallback {
+      position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:0;
+    }
+    .cat-card-grid-img-fallback span { font-size:26px; }
+
+    /* ── Detail hero image — modest size ── */
+    .cat-hero {
+      width:100%; aspect-ratio:1/1; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; border-radius:var(--radius);
+      max-width:260px; margin:0 auto;
+    }
+    .cat-hero .cat-emoji { font-size:56px; }
+    .cat-hero-img {
+      width:100%; height:100%; object-fit:cover; position:absolute; top:0; left:0;
+    }
+    .cat-hero-img-fallback {
+      position:absolute; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; z-index:0;
+    }
+
+    /* ── General image fallback for home cards ── */
+    .cat-card-img {
+      width:100%; height:100%; object-fit:cover; position:absolute; top:0; left:0;
+    }
+    .cat-card-img-fallback {
+      position:absolute; inset:0; display:flex; flex-direction:column;
+      align-items:center; justify-content:center; z-index:0;
+    }
+
+    /* ═══ Skeleton screen — breathing shimmer ═══ */
+    @keyframes shimmer {
+      0%   { background-position: -200% 0; }
+      100% { background-position: 200% 0; }
+    }
+    .skeleton {
+      background: linear-gradient(90deg, #EDE8E4 25%, #F5F3F0 50%, #EDE8E4 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.5s ease-in-out infinite;
+      border-radius: inherit;
+    }
+    .img-loading { opacity: 0; transition: opacity .3s; }
+    .img-loaded  { opacity: 1; }
+
+    /* ═══ Stagger Flip — 3D card flip with staggered delay ═══ */
+    @keyframes flipIn {
+      0%   { transform: perspective(800px) rotateY(90deg); opacity: 0; }
+      100% { transform: perspective(800px) rotateY(0deg);   opacity: 1; }
+    }
+    .flip-stage .dish-card-wrap {
+      animation: flipIn 0.55s cubic-bezier(0.25, 0.8, 0.25, 1) both;
+    }
+    /* stagger delays: JS sets --i on each card */
+    .flip-stage .dish-card-wrap:nth-child(1) { animation-delay: 0.05s; }
+    .flip-stage .dish-card-wrap:nth-child(2) { animation-delay: 0.17s; }
+    .flip-stage .dish-card-wrap:nth-child(3) { animation-delay: 0.29s; }
+    .flip-stage .dish-card-wrap:nth-child(4) { animation-delay: 0.41s; }
+
+    /* ═══ Swap button — punchy scale feedback ═══ */
+    .swap-btn:active {
+      transform: scale(0.88) !important;
+      background: rgba(255,255,255,0.95) !important;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.06) !important;
+    }
+
+    /* ═══ Category pill slider — elastic underline tracker ═══ */
+    .cat-pill-wrap {
+      position: relative; display: flex; gap: 4px;
+      overflow-x: auto; padding-bottom: 6px; scrollbar-width: none;
+    }
+    .cat-pill-wrap::-webkit-scrollbar { width: 0; }
+    .cat-pill-slider {
+      position: absolute; bottom: 6px; height: 3px;
+      border-radius: 3px; background: var(--accent);
+      transition: left 0.35s cubic-bezier(0.25, 0.8, 0.25, 1),
+                  width 0.35s cubic-bezier(0.25, 0.8, 0.25, 1);
+    }
+
+</style>
+</head>
+<body>
+  <div id="app">
+    <div class="toast" :class="{show:toast.show}">{{ toast.msg }}</div>
+    <div class="tab-content">
+
+      <!-- ═══ HOME ═══ -->
+      <template v-if="tab==='home'">
+        <div style="padding:8px 0 4px;">
+          <h1 style="font-size:30px;font-weight:800;letter-spacing:-.5px;">今日吃什么</h1>
+          <p style="color:var(--text-secondary);font-size:15px;margin-top:4px;">{{ todayStr }} · {{ weekDay }}</p>
+        </div>
+        <div v-if="todayMenu.length===0" class="empty-state" style="padding:40px 20px;">
+          <div class="empty-icon">🍽️</div>
+          <div class="empty-text">今天还没安排~</div>
+          <p style="font-size:13px;color:var(--text-light);margin-top:6px;">点下方按钮随机搭配一餐</p>
+          <button class="btn-primary" style="margin-top:24px;max-width:280px;" @click="randomPick">✨ 随机搭配</button>
+        </div>
+        <template v-else>
+          <div style="display:flex;gap:8px;align-items:center;margin:16px 0;">
+            <button class="btn-primary" style="flex:1;padding:15px 24px;font-size:17px;" @click="randomPick">✨ 重新搭配</button>
+            <button class="btn-outline" style="padding:15px 16px;border-radius:10px;white-space:nowrap;font-size:14px;" @click="clearToday">清空</button>
+          </div>
+          <div class="home-dish-list" style="display:flex;flex-direction:column;gap:14px;">
+            <div v-for="(item,idx) in todayMenu" :key="item.id+idx" class="dish-card-wrap" style="position:relative;">
+              <div class="card card-hover" @click="showDetail(item.id)" style="border-radius:var(--radius);overflow:hidden;">
+                <div style="display:flex;">
+                  <div :style="{ background: gradientFor(item.category) }" class="cat-card" style="position:relative;overflow:hidden;">
+                    <div class="cat-card-img-fallback"><span class="cat-emoji">{{ item.emoji }}</span></div>
+                    <div class="skeleton" v-if="item.image" style="position:absolute;inset:0;z-index:1;"></div>
+                    <img v-if="item.image" :src="item.image" class="cat-card-img img-loading" style="z-index:2;"
+                         @load="onImgLoad($event)"
+                         @error="onImgError($event)"
+                         alt="" loading="lazy">
+                  </div>
+                  <div style="padding:14px 16px;flex:1;min-width:0;display:flex;flex-direction:column;justify-content:center;">
+                    <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                      <span style="font-size:17px;font-weight:700;letter-spacing:0.3px;">{{ item.name }}</span>
+                      <span :class="'tag-'+item.category" style="font-size:11px;padding:2px 8px;border-radius:8px;font-weight:500;">{{ catLabels[item.category] }}</span>
+                    </div>
+                    <div style="font-size:11px;color:var(--text-secondary);margin-top:4px;display:flex;align-items:center;gap:8px;">
+                      <span class="cuisine-tag">{{ cuisineLabels[item.cuisine] || item.cuisine }}</span>
+                      <span>⏱ {{ item.prepTime+item.cookTime }}分钟</span>
+                      <span style="color:var(--text-light);">{{ diffLabels[item.difficulty] }}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <button class="swap-btn show" @click.stop="swapDish(idx)">🔄 换一个</button>
+            </div>
+          </div>
+        </template>
+      </template>
+
+      <!-- ═══ RECIPES ═══ -->
+      <template v-if="tab==='recipes'">
+        <div style="padding:2px 0;"><h2 style="font-size:18px;font-weight:800;">菜谱大全</h2></div>
+        <input class="form-input" type="search" placeholder="🔍 搜索菜品…" v-model="searchQuery" style="margin:10px 0 12px;">
+        <div class="cat-pill-wrap" ref="pillWrap">
+          <button v-for="(cat,i) in recipeCats" :key="cat.key" class="btn-outline"
+            :ref="'pill'+i" style="padding:4px 10px;font-size:11px;"
+            :class="{active:cat.key===selectedCat}"
+            :style="cat.key===selectedCat?'background:var(--accent);color:#fff;border-color:var(--accent);':''"
+            @click="selectCat(cat.key,i)">{{ cat.label }}</button>
+          <div class="cat-pill-slider" :style="pillStyle"></div>
+        </div>
+        <div style="margin-top:10px;display:grid;grid-template-columns:1fr 1fr 1fr 1fr 1fr;gap:8px;padding-bottom:20px;">
+          <div v-for="r in filteredRecipes" :key="r.id" class="card card-hover" @click="showDetail(r.id)">
+            <div :style="{ background: gradientFor(r.category) }" style="position:relative;overflow:hidden;aspect-ratio:1/1;border-radius:var(--radius) var(--radius) 0 0;">
+              <!-- emoji fallback: absolute-fill, centered, semi-transparent -->
+              <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;z-index:0;">
+                <span style="font-size:26px;">{{ r.emoji }}</span>
+              </div>
+              <!-- skeleton only shows while image is loading -->
+              <div class="skeleton" v-if="r.image" style="position:absolute;inset:0;z-index:1;"></div>
+              <img v-if="r.image" :src="r.image"
+                   style="width:100%;height:100%;object-fit:cover;position:absolute;top:0;left:0;z-index:2;"
+                   class="img-loading"
+                   @load="onImgLoad($event)"
+                   @error="onImgError($event)"
+                   alt="" loading="lazy">
+            </div>
+            <div style="padding:5px 7px 6px;">
+              <div style="font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:0.3px;">{{ r.name }}</div>
+              <div style="font-size:10px;color:var(--text-light);margin-top:2px;letter-spacing:0.3px;">⏱{{ r.prepTime+r.cookTime }}'</div>
+            </div>
+          </div>
+        </div>
+      </template>
+
+      <!-- ═══ PROFILE ═══ -->
+      <template v-if="tab==='profile'">
+        <div style="padding:8px 0 4px;"><h2 style="font-size:22px;font-weight:800;">我的</h2></div>
+        <div style="margin-top:16px;display:flex;flex-direction:column;gap:16px;">
+          <div class="card" style="padding:20px;">
+            <div class="section-title">📊 统计</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+              <div style="text-align:center;padding:12px;background:var(--accent-bg);border-radius:12px;">
+                <div style="font-size:24px;font-weight:800;color:var(--accent);">{{ allRecipes.length }}</div>
+                <div style="font-size:12px;color:var(--text-secondary);">总菜谱数</div>
+              </div>
+              <div style="text-align:center;padding:12px;background:var(--accent-bg);border-radius:12px;">
+                <div style="font-size:24px;font-weight:800;color:var(--accent);">{{ userRecipesCount }}</div>
+                <div style="font-size:12px;color:var(--text-secondary);">我的菜谱</div>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="padding:20px;">
+            <div class="section-title">📅 本周菜单</div>
+            <div v-if="weekHistory.length===0" style="text-align:center;padding:20px;color:var(--text-light);font-size:14px;">还没有记录~</div>
+            <div v-else style="display:flex;flex-direction:column;gap:8px;">
+              <div v-for="(day,idx) in weekHistory" :key="idx" style="display:flex;align-items:center;gap:12px;padding:10px 12px;background:var(--bg);border-radius:10px;">
+                <div style="font-size:13px;font-weight:600;min-width:56px;">{{ day.date }}</div>
+                <div style="flex:1;font-size:13px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">{{ day.names.join(' · ') }}</div>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="padding:20px;">
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <button class="btn-outline" style="width:100%;justify-content:center;padding:12px;" @click="clearToday">🗑️ 清空今日菜单</button>
+            </div>
+          </div>
+          <div style="text-align:center;padding:20px 0;color:var(--text-light);font-size:12px;">每日吃什么 · 家庭食谱助手<br>数据仅保存在本地设备</div>
+        </div>
+      </template>
+    
+<div class="tab-bar">
+      <button v-for="t in tabs" :key="t.key" class="tab-item" :class="{active:tab===t.key}" @click="tab=t.key">
+        <span class="tab-icon">{{ t.icon }}</span>
+        <span class="tab-label">{{ t.label }}</span>
+      </button>
+    
+<!-- ═══ DEBUG: 测谎仪 — 打印 detail 原始状态，确认 Vue 是否接管模板 ═══ -->
+    <!-- ═══ DETAIL OVERLAY ═══ -->
+    <div v-if="detail" class="overlay">
+      <div class="overlay-header">
+        <button class="overlay-back" @click="detail=null">←</button>
+        <div class="overlay-title">{{ detail.name }}</div>
+      </div>
+      <div style="padding:0 16px 40px;">
+        <div :style="{ background: gradientFor(detail.category), marginTop: '16px', position: 'relative', overflow: 'hidden' }" class="cat-hero">
+          <div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:0;">
+            <span style="font-size:56px;">{{ detail.emoji }}</span>
+          </div>
+          <div class="skeleton" v-if="detail.image" style="position:absolute;inset:0;border-radius:var(--radius);z-index:1;"></div>
+          <img v-if="detail.image" :src="detail.image" class="cat-hero-img img-loading" style="z-index:2;"
+               @load="onImgLoad($event)"
+               @error="onImgError($event)"
+               alt="" loading="lazy">
+        </div>
+        <div style="text-align:center;padding:16px 0 20px;">
+          <h1 style="font-size:26px;font-weight:800;">{{ detail.name }}</h1>
+          <div style="display:flex;gap:8px;justify-content:center;margin-top:8px;flex-wrap:wrap;">
+            <span :class="'tag-'+detail.category" style="font-size:13px;padding:4px 12px;border-radius:12px;font-weight:500;">{{ catLabels[detail.category] }}</span>
+            <span class="cuisine-tag" style="font-size:13px;padding:4px 12px;">{{ cuisineLabels[detail.cuisine] || detail.cuisine }}</span>
+            <span :class="'tag-'+detail.difficulty" style="font-size:13px;padding:4px 12px;border-radius:12px;font-weight:500;">{{ diffLabels[detail.difficulty] }}</span>
+            <span style="font-size:13px;color:var(--text-secondary);padding:4px 0;">⏱ {{ detail.prepTime+detail.cookTime }}分钟</span>
+          </div>
+        </div>
+        <div class="section-title">🥬 配料</div>
+        <div class="card" style="padding:16px;">
+          <div v-for="(ing,idx) in detail.ingredients" :key="idx" style="display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);font-size:15px;">
+            <span>{{ ing.name }}</span><span style="color:var(--text-secondary);">{{ ing.amount }}</span>
+          </div>
+          <div v-if="detail.seasoning&&detail.seasoning.length" style="padding-top:8px;">
+            <div style="font-size:13px;font-weight:600;color:var(--text-secondary);margin-bottom:4px;">🧂 调料</div>
+            <div v-for="(s,idx) in detail.seasoning" :key="'s'+idx" style="display:flex;justify-content:space-between;padding:6px 0;font-size:14px;color:var(--text-secondary);">
+              <span>{{ s.name }}</span><span>{{ s.amount }}</span>
+            </div>
+          </div>
+        </div>
+        <div class="section-title" style="margin-top:20px;">👩‍🍳 步骤</div>
+        <div class="card" style="padding:16px;">
+          <div v-for="(step,idx) in detail.steps" :key="idx" style="display:flex;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);font-size:15px;line-height:1.6;">
+            <div style="flex-shrink:0;width:26px;height:26px;background:var(--accent);color:#fff;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700;">{{ idx+1 }}</div>
+            <span>{{ step }}</span>
+          </div>
+        </div>
+        <div v-if="detail.tips" style="margin-top:20px;">
+          <div class="section-title">💡 小贴士</div>
+          <div class="card" style="padding:16px;font-size:15px;color:var(--text-secondary);line-height:1.6;">{{ detail.tips }}</div>
+        </div>
+        <button class="btn-primary" style="margin-top:24px;padding:15px 24px;font-size:17px;" @click="addToMenu(detail.id)">➕ 加入今日菜单</button>
+      </div>
+    </div>
+  </div>
+
+  </div>
+
+    <!-- ═══ TAB BAR ═══ -->
+    <div 
+</div>
+
+    <script>
+  // ════════════════════════════════════════════════════════════
+  // Category styling — gradients and emoji
+  // ════════════════════════════════════════════════════════════
+  // ── Macaron palette: low-saturation warm backgrounds ──
+  const CAT_STYLE = {
+    meat: { bg: '#FBEBE8', emoji: '🥩' },  // 浅肉桂粉
+    veg:  { bg: '#EBF3ED', emoji: '🥬' },  // 浅鼠尾草绿
+    soup: { bg: '#FCF7EB', emoji: '🥣' },  // 燕麦奶油黄
+  };
+
+  function emojiFor(cat) { return CAT_STYLE[cat]?.emoji || '🍽️'; }
+  function bgFor(cat) { return CAT_STYLE[cat]?.bg || '#F3F1EF'; }
+  function gradientFor(cat) { return bgFor(cat); }  // legacy alias — now solid macaron
+
+  // Real food photos from Wikimedia Commons (CC-licensed)
+  const WIKI_IMGS = {
+    "kung-pao": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/20/Kung_Pao_Chicken.jpg/640px-Kung_Pao_Chicken.jpg",
+    "braised-pork": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/Red_braised_pork_belly.jpg/640px-Red_braised_pork_belly.jpg",
+    "sweet-sour-ribs": "https://upload.wikimedia.org/wikipedia/commons/thumb/5/5a/Sweet_and_sour_spareribs.jpg/640px-Sweet_and_sour_spareribs.jpg",
+    "fish-flavor": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Yuxiang_rou_si.jpg/640px-Yuxiang_rou_si.jpg",
+    "twice-cooked": "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7a/Twice_cooked_pork.jpg/640px-Twice_cooked_pork.jpg",
+    "scallion-beef": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3c/Scallion_beef.jpg/640px-Scallion_beef.jpg",
+    "cola-wings": "https://upload.wikimedia.org/wikipedia/commons/thumb/8/8e/Cola_chicken_wings.jpg/640px-Cola_chicken_wings.jpg",
+    "chili-pork": "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a1/Chili_pork_stir_fry.jpg/640px-Chili_pork_stir_fry.jpg",
+    "tomato-eggs": "https://upload.wikimedia.org/wikipedia/commons/thumb/d/d0/Tomato_and_egg_stir-fry.jpg/640px-Tomato_and_egg_stir-fry.jpg",
+    "dongpo-pork": "https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Dongpo_pork.jpg/640px-Dongpo_pork.jpg",
+    "steamed-fish": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2d/Steamed_sea_bass.jpg/640px-Steamed_sea_bass.jpg",
+    "muxu-pork": "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9c/Muxu_pork.jpg/640px-Muxu_pork.jpg",
+    "mapo-tofu": "https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/Mapo_tofu.jpg/640px-Mapo_tofu.jpg",
+    "three-treasures": "https://upload.wikimedia.org/wikipedia/commons/thumb/3/3f/Di_san_xian.jpg/640px-Di_san_xian.jpg",
+    "borsch": "https://upload.wikimedia.org/wikipedia/commons/thumb/6/6b/Borscht.jpg/640px-Borscht.jpg",
+    "beer-duck": "https://upload.wikimedia.org/wikipedia/commons/3/35/Stewed_Duck_in_Beer%2C_Jiangxi_cuisine.jpg",
+    "braised-beef": "https://upload.wikimedia.org/wikipedia/commons/e/e5/Beef_seasoned_with_soy_sauce_at_Lady_Chai%2C_Ganjiakou_%2820211022125335%29.jpg",
+  };
+
+  // ════════════════════════════════════════════════════════════
+  // Recipe Database
+  // ════════════════════════════════════════════════════════════
+  const CUISINE_LABELS = {
+    chuan: '川菜', yue: '粤菜', lu: '鲁菜', su: '苏菜',
+    zhe: '浙菜', xiang: '湘菜', hui: '徽菜', min: '闽菜',
+    home: '家常', dongbei: '东北', xibei: '西北',
+    cantonese: '粤菜', sichuan: '川菜', japanese: '日式', western: '西式'
+  };
+
+  
+  function getImage(dish) {
+    // Only use Wikimedia Commons — Unsplash is blocked in China
+    // Returns null for dishes without photos → graceful emoji fallback
+    return WIKI_IMGS[dish.id] || null;
+  }
+
+const R = (id,name,category,cuisine,difficulty,prep,cook,ings,season,steps,tips) =>
+    ({id,name,category,cuisine,difficulty,prepTime:prep,cookTime:cook,
+      emoji:emojiFor(category),
+      image: getImage({id,category}),
+      ingredients:ings,seasoning:season||[],steps,tips:tips||''});
+
+  const DEFAULT_RECIPES = [
+    // ── 荤菜 ──
+    R('kung-pao','宫保鸡丁','meat','chuan','medium',15,10,
+      [{name:'鸡胸肉',amount:'300g'},{name:'花生米',amount:'50g'},{name:'干辣椒',amount:'8个'},{name:'花椒',amount:'1小勺'},{name:'葱姜蒜',amount:'适量'},{name:'黄瓜',amount:'半根'}],
+      [{name:'生抽',amount:'2勺'},{name:'醋',amount:'1勺'},{name:'糖',amount:'1勺'},{name:'淀粉',amount:'1勺'},{name:'料酒',amount:'1勺'}],
+      ['鸡胸肉切丁，加料酒、少许盐、淀粉腌制10分钟','调碗汁：生抽+醋+糖+淀粉+适量水搅匀','热锅凉油，小火煸炒花生米至微黄盛出','爆香干辣椒、花椒、葱姜蒜','下鸡丁炒至变色，加入黄瓜丁翻炒','倒入碗汁快速翻炒至收汁，加入花生米翻匀出锅'],
+      '花生米最后放才能保持酥脆'),
+
+    R('braised-pork','红烧肉','meat','zhe','medium',15,60,
+      [{name:'五花肉',amount:'500g'},{name:'葱姜',amount:'适量'},{name:'八角',amount:'2个'},{name:'桂皮',amount:'1小块'},{name:'冰糖',amount:'20g'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'1勺'},{name:'料酒',amount:'2勺'},{name:'盐',amount:'适量'}],
+      ['五花肉切2-3厘米方块，冷水下锅加姜片、料酒焯水去腥','捞出沥干，锅中不放油，小火煎至两面金黄出油','另起锅，小火炒化冰糖至焦糖色','倒入肉块翻炒上色，加入葱姜、八角、桂皮','加入生抽、老抽、料酒，倒入没过肉的开水','大火烧开转小火慢炖50分钟','开盖大火收汁，加盐调味即可'],
+      '焯水后用温水冲洗，不要用冷水，否则肉质会变硬'),
+
+    R('sweet-sour-ribs','糖醋排骨','meat','zhe','medium',20,40,
+      [{name:'猪小排',amount:'500g'},{name:'葱姜',amount:'适量'},{name:'白芝麻',amount:'少许'}],
+      [{name:'料酒',amount:'1勺'},{name:'生抽',amount:'2勺'},{name:'醋',amount:'3勺'},{name:'糖',amount:'3勺'},{name:'番茄酱',amount:'1勺'},{name:'淀粉',amount:'适量'}],
+      ['排骨剁小段，冷水浸泡30分钟去血水','冷水下锅加姜片、料酒焯水，撇去浮沫捞出','调糖醋汁：料酒1勺+生抽2勺+醋3勺+糖3勺+番茄酱1勺+水少许','排骨裹上薄薄一层淀粉','油温六成热，下排骨中火炸至金黄捞出','留底油，倒入糖醋汁烧开，加入排骨翻炒均匀','收汁至浓稠挂满排骨，撒白芝麻出锅'],
+      '炸排骨时不要一次下太多，分两次炸更酥脆'),
+
+    R('fish-flavor','鱼香肉丝','meat','chuan','medium',15,8,
+      [{name:'猪里脊',amount:'250g'},{name:'木耳',amount:'5朵'},{name:'胡萝卜',amount:'半根'},{name:'青椒',amount:'1个'},{name:'葱姜蒜',amount:'适量'}],
+      [{name:'生抽',amount:'2勺'},{name:'醋',amount:'2勺'},{name:'糖',amount:'1勺'},{name:'豆瓣酱',amount:'1勺'},{name:'淀粉',amount:'1勺'},{name:'料酒',amount:'1勺'}],
+      ['猪里脊切丝，加料酒、淀粉抓匀腌制10分钟','木耳泡发切丝，胡萝卜、青椒切丝','调鱼香汁：生抽+醋+糖+淀粉+少许水搅匀','热锅凉油，下肉丝滑炒至变色盛出','爆香葱姜蒜，加豆瓣酱炒出红油','下胡萝卜丝、木耳丝、青椒丝翻炒','倒回肉丝，淋入鱼香汁快速翻炒均匀出锅'],
+      '鱼香肉丝的关键是糖醋比例1:1，突出酸甜口'),
+
+    R('twice-cooked','回锅肉','meat','chuan','medium',20,15,
+      [{name:'五花肉',amount:'400g'},{name:'蒜苗',amount:'3根'},{name:'青椒',amount:'1个'},{name:'姜',amount:'3片'},{name:'蒜',amount:'3瓣'}],
+      [{name:'豆瓣酱',amount:'1勺半'},{name:'生抽',amount:'1勺'},{name:'糖',amount:'半勺'},{name:'料酒',amount:'1勺'}],
+      ['五花肉整块冷水下锅，加姜片、料酒煮20分钟至筷子能插透','捞出放凉切薄片（越薄越好）','蒜苗切段，青椒切块','锅中不放油，下肉片中火煸炒至卷曲出油','把肉推到一边，下豆瓣酱炒出红油','加入蒜苗白、青椒翻炒','加入生抽、糖、蒜苗叶翻炒均匀出锅'],
+      '肉片切得越薄越好，冷冻30分钟更好切'),
+
+    R('scallion-beef','葱爆牛肉','meat','lu','easy',10,5,
+      [{name:'牛里脊',amount:'300g'},{name:'大葱',amount:'2根'},{name:'姜',amount:'3片'},{name:'蒜',amount:'2瓣'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'半勺'},{name:'料酒',amount:'1勺'},{name:'蚝油',amount:'1勺'},{name:'淀粉',amount:'1勺'},{name:'黑胡椒',amount:'少许'}],
+      ['牛肉切薄片，加料酒、生抽、淀粉、黑胡椒抓匀，淋少许油腌制10分钟','大葱斜切段','热锅多油，大火快速滑炒牛肉至变色即盛出','留底油爆香姜蒜，下大葱翻炒出香味','倒回牛肉，加蚝油、老抽大火快炒10秒出锅'],
+      '牛肉要逆纹切，大火快炒才嫩'),
+
+    R('cola-wings','可乐鸡翅','meat','home','easy',10,25,
+      [{name:'鸡中翅',amount:'10个'},{name:'姜',amount:'3片'},{name:'可乐',amount:'1罐(330ml)'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'半勺'},{name:'料酒',amount:'1勺'}],
+      ['鸡翅洗净，两面各划两刀','冷水下锅加姜片、料酒焯水捞出','锅中少许油，中火煎鸡翅至两面金黄','倒入可乐没过鸡翅，加入生抽、老抽','大火烧开转中小火炖15分钟','开盖大火收汁至浓稠即可'],
+      '最后收汁时不停翻动，避免粘锅'),
+
+    R('pepper-pork','青椒肉丝','meat','chuan','easy',10,6,
+      [{name:'猪里脊',amount:'250g'},{name:'青椒',amount:'3个'},{name:'姜蒜',amount:'适量'}],
+      [{name:'生抽',amount:'2勺'},{name:'料酒',amount:'1勺'},{name:'淀粉',amount:'1勺'},{name:'盐',amount:'少许'}],
+      ['猪里脊切丝，加料酒、生抽、淀粉抓匀腌制','青椒去籽切丝','热锅凉油，下肉丝滑炒至变色盛出','爆香姜蒜，下青椒丝翻炒至断生','倒回肉丝，加盐调味快速翻炒均匀出锅'],
+      '青椒不要炒太久，保持脆嫩口感'),
+
+    R('potato-beef','土豆炖牛肉','meat','lu','medium',15,50,
+      [{name:'牛腩',amount:'500g'},{name:'土豆',amount:'2个'},{name:'胡萝卜',amount:'1根'},{name:'洋葱',amount:'半个'},{name:'葱姜',amount:'适量'},{name:'八角',amount:'2个'}],
+      [{name:'生抽',amount:'3勺'},{name:'老抽',amount:'1勺'},{name:'料酒',amount:'2勺'},{name:'盐',amount:'适量'},{name:'糖',amount:'1小勺'}],
+      ['牛腩切块，冷水下锅加姜片、料酒焯水','土豆、胡萝卜切滚刀块，洋葱切块','热锅加油，炒香洋葱、姜片、八角','下牛腩翻炒，加入生抽、老抽、糖上色','加没过牛肉的开水，大火烧开转小火炖40分钟','加土豆、胡萝卜继续炖15分钟至软烂','大火收汁加盐调味'],
+      '土豆不要过早放，否则会炖化'),
+
+    R('chili-pork','辣椒炒肉','meat','xiang','easy',10,8,
+      [{name:'五花肉',amount:'300g'},{name:'尖椒',amount:'4个'},{name:'蒜',amount:'3瓣'},{name:'豆豉',amount:'1小勺'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'半勺'},{name:'料酒',amount:'1勺'},{name:'盐',amount:'少许'}],
+      ['五花肉切薄片，尖椒斜切圈','锅中不放油，下尖椒干煸至起虎皮色盛出','锅中少许油，下五花肉煸至卷曲出油','加豆豉、蒜末爆香','倒回尖椒，加生抽、老抽、料酒大火翻炒均匀'],
+      '尖椒先干煸除去生辣味，更香'),
+
+    R('tomato-eggs','番茄炒蛋','meat','home','easy',5,8,
+      [{name:'鸡蛋',amount:'4个'},{name:'番茄',amount:'3个'},{name:'葱',amount:'适量'}],
+      [{name:'盐',amount:'适量'},{name:'糖',amount:'1小勺'},{name:'番茄酱',amount:'1勺'}],
+      ['鸡蛋打散加少许盐，番茄切块','热锅多油，大火快速滑炒鸡蛋至凝固即盛出','锅中加少许油，下番茄块中火炒出汁','加糖、番茄酱提味','倒回鸡蛋，翻炒均匀，加盐调味撒葱花出锅'],
+      '番茄切小块更容易炒出汁，加糖可中和酸味'),
+
+    R('sichuan-boiled-beef','水煮牛肉','meat','chuan','hard',20,30,
+      [{name:'牛里脊',amount:'400g'},{name:'豆芽',amount:'200g'},{name:'生菜',amount:'100g'},{name:'干辣椒',amount:'15个'},{name:'花椒',amount:'2大勺'},{name:'葱姜蒜',amount:'适量'}],
+      [{name:'豆瓣酱',amount:'2勺'},{name:'料酒',amount:'1勺'},{name:'生抽',amount:'1勺'},{name:'淀粉',amount:'2勺'},{name:'盐',amount:'适量'}],
+      ['牛肉切薄片，加料酒、生抽、淀粉、少许盐腌制15分钟','豆芽和生菜焯水垫入大碗底','热锅多油，下豆瓣酱炒出红油','加葱姜蒜爆香，加适量水烧开','逐片下入牛肉片，煮至变色即捞出铺在菜上','撒上蒜末、干辣椒段、花椒','另烧一勺热油，浇在干辣椒和花椒上即可'],
+      '牛肉片逐片下锅，变色即捞才嫩'),
+
+    R('dongpo-pork','东坡肉','meat','zhe','hard',20,120,
+      [{name:'五花肉',amount:'一方块(约600g)'},{name:'葱',amount:'1把'},{name:'姜',amount:'5片'},{name:'绍兴酒',amount:'500ml'}],
+      [{name:'生抽',amount:'3勺'},{name:'老抽',amount:'2勺'},{name:'冰糖',amount:'50g'}],
+      ['五花肉整块冷水下锅煮10分钟，捞出切5厘米方块','用草绳或棉线将每块肉十字绑紧（防炖散）','砂锅底铺满葱段和姜片','肉皮朝下码入锅中，加绍兴酒、生抽、老抽、冰糖','大火烧开转小火慢炖2小时','取出肉块皮朝上放入小盅，浇入过滤后的汤汁','上笼蒸30分钟即可'],
+      '正宗东坡肉不用水，全用绍兴酒炖'),
+
+    R('steamed-fish','清蒸鲈鱼','meat','yue','medium',10,12,
+      [{name:'鲈鱼',amount:'1条(约500g)'},{name:'葱',amount:'2根'},{name:'姜',amount:'1块'},{name:'红椒',amount:'少许'}],
+      [{name:'蒸鱼豉油',amount:'3勺'},{name:'料酒',amount:'1勺'},{name:'花生油',amount:'2勺'}],
+      ['鲈鱼去鳞去内脏洗净，两面划几刀','鱼身抹料酒，塞入姜片，铺上葱段','水开上锅大火蒸8-10分钟','倒掉盘中蒸出的汁水（去腥）','铺上葱丝、红椒丝','淋上蒸鱼豉油','烧热花生油浇在葱丝上即可'],
+      '蒸鱼时间视鱼大小调整，一斤左右8-10分钟刚好'),
+
+    R('braised-beef','酱牛肉','meat','lu','medium',20,90,
+      [{name:'牛腱子',amount:'1000g'},{name:'葱姜',amount:'适量'},{name:'八角',amount:'3个'},{name:'桂皮',amount:'1块'},{name:'香叶',amount:'3片'},{name:'花椒',amount:'1小勺'}],
+      [{name:'生抽',amount:'5勺'},{name:'老抽',amount:'2勺'},{name:'料酒',amount:'3勺'},{name:'黄豆酱',amount:'2勺'},{name:'冰糖',amount:'20g'}],
+      ['牛腱子冷水浸泡2小时去血水','冷水下锅焯水去浮沫','锅中加足量水，放入所有香料和调料','大火烧开转小火慢炖1.5小时','关火后不要捞出，浸泡至完全冷却','捞出沥干冷藏2小时以上','逆纹切薄片即可'],
+      '卤好的牛肉冷藏后再切不易散，逆纹切口感好'),
+
+    R('muxu-pork','木须肉','meat','lu','easy',10,8,
+      [{name:'猪里脊',amount:'200g'},{name:'鸡蛋',amount:'3个'},{name:'木耳',amount:'5朵'},{name:'黄瓜',amount:'半根'},{name:'黄花菜',amount:'少许'}],
+      [{name:'生抽',amount:'2勺'},{name:'料酒',amount:'1勺'},{name:'盐',amount:'适量'},{name:'香油',amount:'少许'}],
+      ['猪里脊切丝腌制，鸡蛋打散，木耳泡发切丝','热锅炒熟鸡蛋盛出','锅中加油，下肉丝滑炒至变色','加入木耳丝、黄瓜片、黄花菜翻炒','倒回鸡蛋，加生抽、盐调味，淋香油出锅'],
+      ''),
+
+    R('beer-duck','啤酒鸭','meat','xiang','medium',15,50,
+      [{name:'鸭腿',amount:'2只'},{name:'啤酒',amount:'1罐'},{name:'青红椒',amount:'各1个'},{name:'姜蒜',amount:'适量'},{name:'八角桂皮',amount:'少许'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'1勺'},{name:'豆瓣酱',amount:'1勺'},{name:'糖',amount:'1小勺'}],
+      ['鸭肉斩块，冷水下锅加姜片焯水','热锅不放油，下鸭块煸炒出油','加姜蒜、八角桂皮、豆瓣酱炒香','倒入啤酒，加生抽、老抽、糖','大火烧开转小火炖40分钟','开盖大火收汁，加青红椒翻炒即可'],
+      '鸭皮煸炒出油后再炖，不会太油腻'),
+
+    R('garlic-ribs','蒜香排骨','meat','home','medium',15,40,
+      [{name:'猪肋排',amount:'500g'},{name:'蒜',amount:'1整头'},{name:'姜',amount:'3片'}],
+      [{name:'生抽',amount:'2勺'},{name:'蚝油',amount:'1勺'},{name:'料酒',amount:'1勺'},{name:'糖',amount:'1小勺'},{name:'淀粉',amount:'2勺'}],
+      ['排骨泡去血水沥干','蒜切末，用一半蒜末加生抽、蚝油、料酒、糖腌制排骨30分钟','加淀粉抓匀','油温六成热，下排骨中火炸8分钟至熟透捞出','油温升高，复炸1分钟至表面酥脆','撒上剩余的蒜末和椒盐即可'],
+      '复炸一次是外酥里嫩的关键'),
+
+    R('braised-chicken','红烧鸡块','meat','home','medium',10,30,
+      [{name:'鸡腿',amount:'3个'},{name:'土豆',amount:'1个'},{name:'青椒',amount:'1个'},{name:'葱姜',amount:'适量'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'1勺'},{name:'料酒',amount:'1勺'},{name:'冰糖',amount:'10g'}],
+      ['鸡腿剁块，土豆切块，青椒切块','热锅加油，下冰糖炒化至焦糖色','下鸡块翻炒上色','加葱姜、生抽、老抽、料酒炒香','加没过鸡块的热水，大火烧开转小火炖20分钟','加土豆炖10分钟，加青椒翻匀收汁'],
+      ''),
+
+    R('eggplant-pork','肉末茄子','meat','chuan','easy',10,12,
+      [{name:'茄子',amount:'2根'},{name:'猪肉末',amount:'150g'},{name:'蒜',amount:'4瓣'},{name:'葱',amount:'适量'}],
+      [{name:'生抽',amount:'2勺'},{name:'豆瓣酱',amount:'1勺'},{name:'糖',amount:'1小勺'},{name:'盐',amount:'少许'}],
+      ['茄子切长条，撒少许盐腌10分钟挤出水','热锅多油，下茄子煎至两面金黄盛出','留底油炒散肉末','加豆瓣酱、蒜末炒香','倒回茄子，加生抽、糖翻炒均匀，撒葱花出锅'],
+      '先用盐腌茄子可以防止吸油过多'),
+
+    R('mei-cai-pork','梅菜扣肉','meat','yue','hard',30,120,
+      [{name:'五花肉',amount:'500g'},{name:'梅干菜',amount:'100g'},{name:'姜',amount:'3片'},{name:'八角',amount:'2个'}],
+      [{name:'生抽',amount:'3勺'},{name:'老抽',amount:'2勺'},{name:'料酒',amount:'2勺'},{name:'糖',amount:'1勺'}],
+      ['五花肉整块煮20分钟至筷子能插透','捞出趁热抹上老抽','油锅炸至肉皮金黄起泡','切片后皮朝下码入碗中','梅干菜泡发洗净炒香铺在肉上','浇上调好的酱汁，上笼大火蒸1.5小时','倒扣入盘中即可'],
+      '蒸的时间越久越软烂入味'),
+
+    R('black-pepper-beef','黑椒牛柳','meat','home','medium',15,10,
+      [{name:'牛里脊',amount:'300g'},{name:'洋葱',amount:'半个'},{name:'青椒',amount:'1个'},{name:'蒜',amount:'2瓣'}],
+      [{name:'生抽',amount:'2勺'},{name:'蚝油',amount:'1勺'},{name:'黑胡椒碎',amount:'1大勺'},{name:'料酒',amount:'1勺'},{name:'淀粉',amount:'1勺'}],
+      ['牛里脊切条，加料酒、生抽、淀粉腌制15分钟','洋葱和青椒切丝','热锅多油，大火滑炒牛肉至变色盛出','爆香蒜末，下洋葱、青椒炒软','倒回牛肉，加蚝油、黑胡椒碎快速翻炒均匀出锅'],
+      '一定要用现磨黑胡椒碎，味道更浓郁'),
+
+    // ── 素菜 ──
+    R('mapo-tofu','麻婆豆腐','veg','chuan','easy',5,10,
+      [{name:'嫩豆腐',amount:'1盒'},{name:'猪肉末',amount:'100g'},{name:'葱姜蒜',amount:'适量'},{name:'花椒粉',amount:'适量'}],
+      [{name:'豆瓣酱',amount:'1勺半'},{name:'生抽',amount:'1勺'},{name:'淀粉',amount:'1勺'},{name:'辣椒面',amount:'1小勺'}],
+      ['豆腐切2厘米方块，开水加盐浸泡5分钟','热锅少许油，下肉末炒至变色','加豆瓣酱、辣椒面炒出红油','加葱姜蒜末炒香','加一碗水烧开，滑入豆腐块（轻推不翻动）','中小火煮5分钟入味','淋水淀粉勾芡，撒花椒粉、葱花出锅'],
+      '豆腐用盐水泡过更嫩不易碎，勾芡分两次更均匀'),
+
+    R('garlic-broccoli','蒜蓉西兰花','veg','home','easy',5,5,
+      [{name:'西兰花',amount:'1颗'},{name:'蒜',amount:'5瓣'}],
+      [{name:'盐',amount:'适量'},{name:'蚝油',amount:'1勺'},{name:'生抽',amount:'半勺'}],
+      ['西兰花掰小朵，盐水浸泡10分钟洗净','水开加少许盐和油，焯水1分钟捞出过凉','蒜切末','热锅少许油，小火炒香蒜末','下西兰花大火翻炒，加蚝油、生抽、盐调味快速出锅'],
+      '焯水加油盐能保持西兰花翠绿色'),
+
+    R('shredded-cabbage','手撕包菜','veg','xiang','easy',5,6,
+      [{name:'包菜',amount:'半个'},{name:'干辣椒',amount:'3个'},{name:'蒜',amount:'3瓣'},{name:'花椒',amount:'少许'}],
+      [{name:'生抽',amount:'2勺'},{name:'醋',amount:'1勺'},{name:'盐',amount:'少许'},{name:'糖',amount:'少许'}],
+      ['包菜手撕成小片（不要刀切），洗净沥干','热锅多油，小火爆香干辣椒、花椒、蒜片','大火下包菜快速翻炒','沿锅边淋醋翻炒','加生抽、盐、糖调味，大火快炒出锅'],
+      '手撕比刀切好吃，断面不规则更入味'),
+
+    R('three-treasures','地三鲜','veg','dongbei','medium',10,15,
+      [{name:'茄子',amount:'1根'},{name:'土豆',amount:'1个'},{name:'青椒',amount:'2个'},{name:'蒜',amount:'3瓣'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'半勺'},{name:'糖',amount:'1小勺'},{name:'淀粉',amount:'1勺'},{name:'盐',amount:'适量'}],
+      ['土豆去皮切片，茄子切块，青椒切块','土豆入油锅炸至金黄捞出，茄子炸软捞出','留底油，爆香蒜末','下青椒翻炒，倒回土豆、茄子','调碗汁：生抽+老抽+糖+淀粉+水搅匀','倒入碗汁快速翻炒均匀出锅'],
+      '茄子可先撒盐腌10分钟挤出水再炸，少吸油'),
+
+    R('hot-sour-potato','酸辣土豆丝','veg','chuan','easy',8,5,
+      [{name:'土豆',amount:'2个'},{name:'干辣椒',amount:'4个'},{name:'花椒',amount:'少许'},{name:'葱',amount:'适量'}],
+      [{name:'醋',amount:'2勺'},{name:'盐',amount:'适量'},{name:'生抽',amount:'半勺'}],
+      ['土豆去皮切细丝，冷水浸泡去淀粉（换2-3次水）','水开土豆丝焯水30秒捞出过凉沥干','热锅油热，小火爆香干辣椒、花椒','大火下土豆丝快速翻炒','沿锅边淋醋，加盐、生抽翻炒均匀，撒葱花出锅'],
+      '土豆丝多换几次水洗掉淀粉才脆爽'),
+
+    R('dry-fried-beans','干煸四季豆','veg','chuan','medium',8,10,
+      [{name:'四季豆',amount:'300g'},{name:'猪肉末',amount:'100g'},{name:'干辣椒',amount:'3个'},{name:'蒜',amount:'3瓣'}],
+      [{name:'生抽',amount:'1勺'},{name:'盐',amount:'适量'},{name:'糖',amount:'少许'}],
+      ['四季豆去筋掰段，洗净沥干','热锅多油，下四季豆中火煸至表面起皱微焦盛出','留底油下肉末炒变色','加干辣椒、蒜末爆香','倒回四季豆，加生抽、盐、糖翻炒均匀出锅'],
+      '四季豆一定要炒熟，否则有微毒'),
+
+    R('bok-choy','清炒小白菜','veg','home','easy',5,4,
+      [{name:'小白菜',amount:'300g'},{name:'蒜',amount:'3瓣'}],
+      [{name:'盐',amount:'适量'},{name:'蚝油',amount:'1勺'}],
+      ['小白菜洗净切段，蒜切末','热锅油热，爆香蒜末','先下菜梗炒软，再下菜叶大火快速翻炒','加蚝油、盐调味，翻炒均匀立即出锅'],
+      '菜梗和菜叶分开下锅，保证成熟一致'),
+
+    R('home-tofu','家常豆腐','veg','home','easy',5,12,
+      [{name:'老豆腐',amount:'1块'},{name:'木耳',amount:'3朵'},{name:'青椒',amount:'1个'},{name:'葱姜蒜',amount:'适量'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'半勺'},{name:'蚝油',amount:'1勺'},{name:'盐',amount:'少许'}],
+      ['老豆腐切厚片，木耳泡发撕小朵，青椒切块','锅中油热，下豆腐片中火煎至两面金黄','爆香葱姜蒜，下木耳、青椒翻炒','加生抽、老抽、蚝油和少许水','盖盖焖2分钟入味，大火收汁即可'],
+      '煎豆腐时不要频繁翻动，一面煎黄定型再翻'),
+
+    R('vinegar-cabbage','醋溜白菜','veg','lu','easy',5,5,
+      [{name:'大白菜',amount:'半颗'},{name:'干辣椒',amount:'3个'},{name:'蒜',amount:'3瓣'}],
+      [{name:'醋',amount:'2勺'},{name:'生抽',amount:'1勺'},{name:'盐',amount:'适量'},{name:'糖',amount:'少许'},{name:'淀粉',amount:'1小勺'}],
+      ['白菜洗净，菜叶手撕，菜帮斜切片','热锅油热，爆香干辣椒、蒜片','先下菜帮大火翻炒1分钟','下菜叶继续翻炒至变软','沿锅边淋醋，加生抽、盐、糖调味','水淀粉勾薄芡翻炒均匀出锅'],
+      '白菜帮斜切更易入味，醋沿锅边淋才香'),
+
+    R('dry-pot-cauliflower','干锅花菜','veg','xiang','medium',10,12,
+      [{name:'花菜',amount:'1颗'},{name:'五花肉',amount:'100g'},{name:'干辣椒',amount:'5个'},{name:'蒜',amount:'3瓣'},{name:'青蒜',amount:'2根'}],
+      [{name:'生抽',amount:'2勺'},{name:'蚝油',amount:'1勺'},{name:'盐',amount:'适量'}],
+      ['花菜掰小朵，盐水浸泡后沥干','五花肉切薄片','锅中不放油，下花菜干煸至微焦盛出','锅中少许油，下五花肉煸出油','加干辣椒、蒜片爆香','倒回花菜，加生抽、蚝油、盐翻炒均匀','加青蒜段翻炒几下出锅'],
+      '花菜先干煸除去水分，口感更香脆'),
+
+    R('lotus-root','素炒藕片','veg','home','easy',8,5,
+      [{name:'莲藕',amount:'1节'},{name:'青椒',amount:'半个'},{name:'姜',amount:'3片'}],
+      [{name:'醋',amount:'1勺'},{name:'盐',amount:'适量'},{name:'糖',amount:'少许'}],
+      ['莲藕去皮切薄片，清水浸泡去淀粉','水开下藕片焯水1分钟捞出过凉','热锅油热，爆香姜片','下藕片大火翻炒','沿锅边淋醋，加盐、糖调味','加入青椒片翻炒均匀出锅'],
+      '藕片焯水后更脆爽'),
+
+    R('chive-eggs','韭菜炒鸡蛋','veg','home','easy',5,5,
+      [{name:'韭菜',amount:'200g'},{name:'鸡蛋',amount:'3个'}],
+      [{name:'盐',amount:'适量'}],
+      ['韭菜洗净切段，鸡蛋打散加少许盐','热锅多油，大火炒熟鸡蛋盛出','锅中加少许油，下韭菜大火快速翻炒10秒','倒回鸡蛋，加盐翻炒均匀立即出锅'],
+      '韭菜大火快炒才不出水，不要炒久'),
+
+    R('scallion-tofu','葱烧豆腐','veg','lu','easy',5,8,
+      [{name:'老豆腐',amount:'1块'},{name:'大葱',amount:'2根'}],
+      [{name:'生抽',amount:'2勺'},{name:'老抽',amount:'半勺'},{name:'蚝油',amount:'1勺'},{name:'糖',amount:'少许'},{name:'淀粉',amount:'1勺'}],
+      ['豆腐切厚片，大葱切段','锅中油热，下豆腐煎至两面金黄盛出','留底油，下大葱段翻炒出香味','倒回豆腐，加生抽、老抽、蚝油、糖','加少许水焖2分钟','水淀粉勾芡收汁即可'],
+      '大葱多放一些，葱香味是这道菜的灵魂'),
+
+    R('corn-pine','松仁玉米','veg','home','easy',8,5,
+      [{name:'甜玉米粒',amount:'300g'},{name:'松仁',amount:'30g'},{name:'胡萝卜',amount:'半根'},{name:'黄瓜',amount:'半根'}],
+      [{name:'盐',amount:'适量'},{name:'糖',amount:'1小勺'}],
+      ['胡萝卜、黄瓜切小丁','松仁小火炒至微黄盛出','锅中少许油，下胡萝卜丁翻炒','下玉米粒翻炒','加盐、糖调味','加黄瓜丁、松仁翻匀出锅'],
+      '松仁小火炒，容易糊'),
+
+    R('lotus-pond','荷塘小炒','veg','yue','medium',10,8,
+      [{name:'莲藕',amount:'半节'},{name:'木耳',amount:'3朵'},{name:'荷兰豆',amount:'100g'},{name:'胡萝卜',amount:'半根'},{name:'山药',amount:'半根'}],
+      [{name:'盐',amount:'适量'},{name:'蚝油',amount:'1勺'}],
+      ['所有食材分别切片，木耳撕小朵','水开加少许油盐，分别焯水（藕片、山药、荷兰豆、胡萝卜）','热锅油热，爆香蒜末','下所有食材大火快速翻炒','加蚝油、盐调味翻炒均匀出锅'],
+      '每种食材分别焯水，保持各自口感'),
+
+    R('tomato-cauliflower','番茄菜花','veg','home','easy',8,8,
+      [{name:'花菜',amount:'1颗'},{name:'番茄',amount:'2个'},{name:'葱',amount:'适量'}],
+      [{name:'盐',amount:'适量'},{name:'糖',amount:'1小勺'},{name:'番茄酱',amount:'1勺'}],
+      ['花菜掰小朵焯水1分钟捞出','番茄切小块','热锅油热，下番茄炒出汁','加番茄酱、糖炒匀','下花菜翻炒均匀','加盐调味，撒葱花出锅'],
+      ''),
+
+    // ── 汤羹 ──
+    R('tomato-egg-soup','西红柿鸡蛋汤','soup','home','easy',5,10,
+      [{name:'番茄',amount:'2个'},{name:'鸡蛋',amount:'2个'},{name:'葱',amount:'适量'}],
+      [{name:'盐',amount:'适量'},{name:'香油',amount:'少许'}],
+      ['番茄切块，鸡蛋打散','热锅少许油，下番茄中火炒出汁','加适量开水煮3分钟','转圈淋入蛋液形成蛋花','加盐调味，撒葱花，淋几滴香油出锅'],
+      '番茄用油炒过汤汁更红更好喝'),
+
+    R('seaweed-egg-soup','紫菜蛋花汤','soup','home','easy',3,5,
+      [{name:'干紫菜',amount:'一小块'},{name:'鸡蛋',amount:'2个'},{name:'虾皮',amount:'少许'},{name:'葱',amount:'适量'}],
+      [{name:'盐',amount:'适量'},{name:'香油',amount:'少许'},{name:'白胡椒粉',amount:'少许'}],
+      ['干紫菜撕碎放入大碗','鸡蛋打散','锅中水烧开，撒入虾皮','转圈淋入蛋液形成蛋花','将滚汤冲入放有紫菜的碗中','加盐、白胡椒粉、香油，撒葱花'],
+      '紫菜不要下锅煮，直接冲入热汤更鲜嫩'),
+
+    R('hot-sour-soup','酸辣汤','soup','chuan','medium',8,10,
+      [{name:'嫩豆腐',amount:'半盒'},{name:'木耳',amount:'3朵'},{name:'鸡蛋',amount:'1个'},{name:'火腿丝',amount:'少许'},{name:'葱姜',amount:'适量'}],
+      [{name:'醋',amount:'3勺'},{name:'白胡椒粉',amount:'1小勺'},{name:'生抽',amount:'1勺'},{name:'盐',amount:'适量'},{name:'淀粉',amount:'2勺'}],
+      ['豆腐、木耳切丝，鸡蛋打散','锅中加水烧开，下豆腐丝、木耳丝、火腿丝','加生抽、盐调味','淋水淀粉勾芡至浓稠','转圈淋入蛋液','关火后加醋和白胡椒粉，撒葱花'],
+      '醋和白胡椒粉关火后加才够味'),
+
+    R('winter-melon-rib','冬瓜排骨汤','soup','home','medium',10,50,
+      [{name:'排骨',amount:'300g'},{name:'冬瓜',amount:'500g'},{name:'姜',amount:'3片'},{name:'葱',amount:'适量'}],
+      [{name:'料酒',amount:'1勺'},{name:'盐',amount:'适量'}],
+      ['排骨剁小段焯水去腥','排骨放入汤锅加足量水、姜片，大火烧开转小火炖40分钟','冬瓜去皮去瓤切块','加入冬瓜继续炖15分钟至透明','加盐调味，撒葱花出锅'],
+      '冬瓜不要切太小块，炖久了会化掉'),
+
+    R('corn-rib-soup','玉米排骨汤','soup','home','medium',8,50,
+      [{name:'排骨',amount:'300g'},{name:'玉米',amount:'2根'},{name:'胡萝卜',amount:'1根'},{name:'姜',amount:'3片'}],
+      [{name:'料酒',amount:'1勺'},{name:'盐',amount:'适量'}],
+      ['排骨焯水','玉米切段，胡萝卜切滚刀块','排骨、玉米、姜片入汤锅加足量水','大火烧开转小火炖40分钟','加胡萝卜继续炖10分钟','加盐调味即可'],
+      '选甜玉米汤更清甜'),
+
+    R('tofu-veg-soup','豆腐青菜汤','soup','home','easy',5,8,
+      [{name:'嫩豆腐',amount:'半盒'},{name:'小白菜',amount:'100g'},{name:'姜',amount:'2片'}],
+      [{name:'盐',amount:'适量'},{name:'香油',amount:'少许'}],
+      ['豆腐切小块，小白菜洗净切段','锅中水烧开，下姜片、豆腐煮3分钟','下小白菜煮1分钟至变软','加盐调味，淋香油出锅'],
+      '青菜最后下锅保持翠绿'),
+
+    R('mushroom-soup','菌菇汤','soup','home','easy',5,15,
+      [{name:'混合菌菇',amount:'200g'},{name:'鸡蛋',amount:'1个'},{name:'葱',amount:'适量'}],
+      [{name:'盐',amount:'适量'},{name:'生抽',amount:'半勺'},{name:'香油',amount:'少许'}],
+      ['菌菇去根洗净，鸡蛋打散','热锅少许油，下菌菇翻炒出香味','加适量水烧开煮5分钟','淋入蛋液形成蛋花','加盐、生抽调味，淋香油撒葱花'],
+      '菌菇先用油炒一下再煮汤，鲜味更浓郁'),
+
+    R('cabbage-tofu-soup','白菜豆腐汤','soup','home','easy',5,10,
+      [{name:'大白菜',amount:'200g'},{name:'嫩豆腐',amount:'半盒'},{name:'姜',amount:'2片'},{name:'虾皮',amount:'少许'}],
+      [{name:'盐',amount:'适量'},{name:'白胡椒粉',amount:'少许'},{name:'香油',amount:'少许'}],
+      ['白菜切段，豆腐切小块','锅中水烧开，下姜片、虾皮','下白菜煮3分钟','下豆腐煮3分钟','加盐、白胡椒粉、香油出锅'],
+      '加虾皮提鲜，清淡鲜美'),
+
+    R('crucian-tofu-soup','鲫鱼豆腐汤','soup','home','medium',10,35,
+      [{name:'鲫鱼',amount:'1条(约400g)'},{name:'嫩豆腐',amount:'1盒'},{name:'姜',amount:'3片'},{name:'葱',amount:'适量'}],
+      [{name:'料酒',amount:'1勺'},{name:'盐',amount:'适量'}],
+      ['鲫鱼去鳞去内脏洗净，豆腐切块','鱼身擦干，两面煎至金黄','加姜片爆香，加料酒','加足量开水，大火烧开煮10分钟至汤色奶白','加入豆腐煮5分钟','加盐调味，撒葱花出锅'],
+      '大火煮是汤色奶白的关键'),
+
+    R('chicken-soup','鸡汤','soup','home','medium',10,90,
+      [{name:'老母鸡',amount:'半只'},{name:'姜',amount:'5片'},{name:'葱',amount:'1把'},{name:'红枣',amount:'5颗'},{name:'枸杞',amount:'少许'}],
+      [{name:'料酒',amount:'2勺'},{name:'盐',amount:'适量'}],
+      ['鸡斩大块，冷水下锅焯水去血沫','放入汤锅加足量水、姜片、葱段、料酒','大火烧开转小火慢炖1.5小时','加红枣继续炖20分钟','加枸杞焖5分钟','加盐调味即可'],
+      '小火慢炖才出味，不要中途加水'),
+
+    R('borsch','罗宋汤','soup','western','medium',15,50,
+      [{name:'牛腩',amount:'300g'},{name:'番茄',amount:'2个'},{name:'土豆',amount:'1个'},{name:'胡萝卜',amount:'1根'},{name:'洋葱',amount:'半个'},{name:'卷心菜',amount:'200g'}],
+      [{name:'番茄酱',amount:'3勺'},{name:'盐',amount:'适量'},{name:'糖',amount:'1勺'},{name:'黑胡椒',amount:'少许'}],
+      ['牛腩切块焯水','番茄、土豆、胡萝卜、卷心菜切块','热锅炒香洋葱，加番茄炒出汁，加番茄酱','加牛腩和足量水，大火烧开转小火炖40分钟','加土豆、胡萝卜炖15分钟','加卷心菜煮5分钟，加糖、盐、黑胡椒调味'],
+      '第二天回锅更好喝'),
+
+    R('gatta-soup','疙瘩汤','soup','dongbei','easy',10,15,
+      [{name:'面粉',amount:'150g'},{name:'鸡蛋',amount:'2个'},{name:'番茄',amount:'1个'},{name:'菠菜',amount:'少许'},{name:'葱',amount:'适量'}],
+      [{name:'盐',amount:'适量'},{name:'生抽',amount:'1勺'},{name:'香油',amount:'少许'}],
+      ['面粉加少许水搅拌成均匀的小面疙瘩','番茄切块，鸡蛋打散，菠菜切段','热锅炒香葱花，下番茄炒出汁','加适量水烧开','撒入面疙瘩煮3分钟','淋入蛋液，加菠菜、盐、生抽、香油即可'],
+      '面疙瘩要边加水边快速搅拌，大小均匀才好'),
+
+    R('miso-soup','味噌汤','soup','japanese','easy',5,10,
+      [{name:'豆腐',amount:'半盒'},{name:'海带',amount:'少许'},{name:'葱',amount:'适量'}],
+      [{name:'白味噌',amount:'2勺'}],
+      ['豆腐切小丁','锅中水烧开，下海带煮2分钟','下豆腐煮2分钟','关火，用滤网将味噌溶解在汤中','撒葱花即可'],
+      '味噌不能煮沸，关火后溶解才能保持风味'),
+  ];
+
+  // ════════════════════════════════════════════════════════════
+  // Vue App
+  // ════════════════════════════════════════════════════════════
+  const LS_KEY='eat_today_menu_v2'; const LS_RECIPES='eat_user_recipes_v2'; const LS_HISTORY='eat_week_history_v2';
+
+  const app=Vue.createApp({
+    data(){return{
+      tab:'home',detail:null,searchQuery:'',selectedCat:'all',
+      toast:{show:false,msg:'',timer:null},
+      userRecipes:[],menu:[],weekHistory:[],
+      cuisineLabels:CUISINE_LABELS,
+      tabs:[
+        {key:'home',icon:'🏠',label:'首页'},{key:'recipes',icon:'📖',label:'菜谱'},
+        {key:'profile',icon:'👤',label:'我的'}
+      ],
+      recipeCats:[
+        {key:'all',label:'全部'},{key:'meat',label:'荤菜'},{key:'veg',label:'素菜'},{key:'soup',label:'汤羹'}
+      ],
+      catLabels:{meat:'荤菜',veg:'素菜',soup:'汤羹'},
+      pillLeft:0, pillWidth:0, // pill slider position
+      diffLabels:{easy:'简单',medium:'中等',hard:'困难'}
+    }},
+    computed:{
+      todayStr(){const d=new Date();return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()}`},
+      weekDay(){return ['周日','周一','周二','周三','周四','周五','周六'][new Date().getDay()]},
+      todayKey(){const d=new Date();return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`},
+      allRecipes(){return[...DEFAULT_RECIPES,...this.userRecipes]},
+      filteredRecipes(){
+        let l=this.allRecipes;
+        if(this.selectedCat!=='all') l=l.filter(r=>r.category===this.selectedCat);
+        if(this.searchQuery.trim()){const q=this.searchQuery.trim().toLowerCase();l=l.filter(r=>r.name.includes(q))}
+        return l;
+      },
+      todayMenu(){
+        const m=this.menu.find(x=>x.date===this.todayKey);
+        if(!m||!m.dishIds||!m.dishIds.length)return[];
+        return m.dishIds.map(id=>this.allRecipes.find(r=>r.id===id)).filter(Boolean);
+      },
+      userRecipesCount(){return this.userRecipes.length},
+      pillStyle(){
+        return {left:this.pillLeft+'px',width:this.pillWidth+'px'};
+      }
+    },
+    methods:{
+      selectCat(key,idx){
+        this.selectedCat=key;
+        this.$nextTick(()=>{
+          const btns=this.$refs;
+          for(let i=0;i<4;i++){const b=btns['pill'+i];if(b&&b.length){const el=b[0];if(i===idx){this.pillLeft=el.offsetLeft;this.pillWidth=el.offsetWidth;}}}
+        });
+      },
+      toastShow(msg){
+        if(this.toast.timer)clearTimeout(this.toast.timer);
+        this.toast.msg=msg;this.toast.show=true;
+        this.toast.timer=setTimeout(()=>{this.toast.show=false},1500);
+      },
+      showDetail(id){
+        const found=this.allRecipes.find(x=>x.id===id);
+        // 深度拷贝注入 — 绝不赋空对象，找不到就是 null
+        this.detail = found ? JSON.parse(JSON.stringify(found)) : null;
+      },
+      // ── shared image event handlers (no inline let/const → template-safe) ──
+      onImgLoad(ev){
+        const img=ev.target;
+        img.classList.add('img-loaded');
+        const skel=img.parentElement.querySelector('.skeleton');
+        if(skel)skel.remove();
+      },
+      onImgError(ev){
+        const img=ev.target;
+        const skel=img.parentElement.querySelector('.skeleton');
+        if(skel)skel.remove();
+        img.remove();
+      },
+      addToMenu(id){
+        let m=this.menu.find(x=>x.date===this.todayKey);
+        if(!m){m={date:this.todayKey,dishIds:[]};this.menu.push(m)}
+        if(!m.dishIds.includes(id)){m.dishIds.push(id);this.saveState();this.detail=null;this.tab='home';this.toastShow('✅ 已加入今日菜单')}
+        else this.toastShow('已经在菜单里了');
+      },
+      randomPick(){
+        const meat=this.allRecipes.filter(r=>r.category==='meat');
+        const veg=this.allRecipes.filter(r=>r.category==='veg');
+        const soup=this.allRecipes.filter(r=>r.category==='soup');
+        if(meat.length<2||veg.length<1||soup.length<1){this.toastShow('菜谱不够，先添加一些吧');return}
+        let dishIds=[];let att=0;
+        do{att++;
+          const pick=(arr,n)=>[...arr].sort(()=>Math.random()-.5).slice(0,n);
+          dishIds=[...new Set([...pick(meat,2).map(r=>r.id),...pick(veg,1).map(r=>r.id),...pick(soup,1).map(r=>r.id)])];
+        }while(dishIds.length<4&&att<10);
+        let m=this.menu.find(x=>x.date===this.todayKey);
+        if(!m){m={date:this.todayKey,dishIds:[]};this.menu.push(m)}
+        m.dishIds=dishIds.slice(0,4);this.saveState();
+        // ── trigger stagger flip animation ──
+        const el=this.$el.querySelector('.home-dish-list');
+        if(el){el.classList.remove('flip-stage');void el.offsetWidth;el.classList.add('flip-stage');}
+        this.toastShow('✨ 搭配好了！');
+      },
+      swapDish(idx){
+        const m=this.menu.find(x=>x.date===this.todayKey);if(!m)return;
+        const cur=this.allRecipes.find(r=>r.id===m.dishIds[idx]);if(!cur)return;
+        const cat=cur.category;
+        const c=this.allRecipes.filter(r=>r.category===cat&&!m.dishIds.includes(r.id));
+        if(!c.length){this.toastShow('没有更多可替换的菜');return}
+        m.dishIds[idx]=c[Math.floor(Math.random()*c.length)].id;this.saveState();
+        const p=this.allRecipes.find(r=>r.id===m.dishIds[idx]);
+        // ── pulse flip the swapped card ──
+        this.$nextTick(()=>{
+          const cards=this.$el.querySelectorAll('.home-dish-list .dish-card-wrap');
+          if(cards[idx]){cards[idx].style.animation='none';void cards[idx].offsetWidth;cards[idx].style.animation='flipIn .45s cubic-bezier(.25,.8,.25,1) both';}
+        });
+        this.toastShow('🔄 换了一道 '+p.name);
+      },
+      clearToday(){this.menu=this.menu.filter(x=>x.date!==this.todayKey);this.saveState();this.toastShow('已清空今日菜单')},
+      gradientFor(cat){const s={meat:'#FBEBE8',veg:'#EBF3ED',soup:'#FCF7EB'};return s[cat]||'#F3F1EF'},
+      emojiFor(cat){const s={meat:'🥩',veg:'🥬',soup:'🥣'};return s[cat]||'🍽️'},
+      saveState(){
+        try{
+          localStorage.setItem(LS_KEY,JSON.stringify(this.menu));
+          localStorage.setItem(LS_RECIPES,JSON.stringify(this.userRecipes));
+          const d=new Date();const w=new Date(d);w.setDate(d.getDate()-d.getDay());
+          const f=this.menu.filter(m=>new Date(m.date)>=w);
+          localStorage.setItem(LS_HISTORY,JSON.stringify(f));
+          this.weekHistory=f.map(m=>({date:m.date.slice(5),names:m.dishIds.map(id=>{const r=this.allRecipes.find(r=>r.id===id);return r?r.name:'?'})}));
+        }catch(e){}
+      },
+      loadState(){
+        try{
+          const m=localStorage.getItem(LS_KEY);if(m)this.menu=JSON.parse(m);
+          const r=localStorage.getItem(LS_RECIPES);if(r)this.userRecipes=JSON.parse(r);
+          const h=localStorage.getItem(LS_HISTORY);if(h){
+            const d=JSON.parse(h);
+            this.weekHistory=d.map(m=>({date:m.date.slice(5),names:m.dishIds.map(id=>{const r=this.allRecipes.find(r=>r.id===id);return r?r.name:'?'})}));
+          }
+        }catch(e){}
+      }
+    },
+    mounted(){
+      this.loadState();
+      // init pill slider position
+      this.$nextTick(()=>{
+        const b=this.$refs.pill0;
+        if(b&&b.length){this.pillLeft=b[0].offsetLeft;this.pillWidth=b[0].offsetWidth;}
+      });
+    }
+  });
+  app.mount('#app');
+
+  </script>
+</body>
+</html>
